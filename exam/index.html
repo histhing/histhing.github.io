@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>코딩시험</title>
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+
+<!-- 불러오는 중 -->
+<main id="scrLoading" class="center">
+  <div class="card narrow">
+    <p class="spinner" aria-hidden="true"></p>
+    <p id="loadingText">시험 정보를 불러오는 중입니다…</p>
+  </div>
+</main>
+
+<!-- 오류, 안내 -->
+<main id="scrMessage" class="center" hidden>
+  <div class="card narrow">
+    <h1 id="msgTitle"></h1>
+    <p id="msgBody"></p>
+    <div class="actions"><button id="msgBtn" type="button" hidden></button></div>
+  </div>
+</main>
+
+<!-- 입장 -->
+<main id="scrLogin" class="center" hidden>
+  <form class="card" id="loginForm" autocomplete="off" novalidate>
+    <p class="eyebrow" id="loginCourse"></p>
+    <h1 id="loginTitle"></h1>
+    <ul class="facts" id="loginFacts"></ul>
+    <div class="notice" id="loginRules"></div>
+    <div class="grid2">
+      <label>학번<input type="text" id="inStudentId" inputmode="latin" maxlength="20" autocomplete="off" spellcheck="false" required></label>
+      <label>이름<input type="text" id="inName" maxlength="40" autocomplete="off" spellcheck="false" required></label>
+    </div>
+    <label>시험 인증코드<input type="text" id="inCode" maxlength="40" autocomplete="off" spellcheck="false" required></label>
+    <p class="error" id="loginError" role="alert" hidden></p>
+    <div class="actions"><button type="submit" id="loginBtn" class="primary">입장</button></div>
+  </form>
+</main>
+
+<!-- 시작 대기 -->
+<main id="scrWaiting" class="center" hidden>
+  <div class="card narrow">
+    <p class="eyebrow" id="waitWho"></p>
+    <h1>시험 시작을 기다리는 중입니다</h1>
+    <p>교수자가 시험을 시작하면 이 화면이 자동으로 바뀝니다. 이 창을 닫지 마세요.</p>
+    <p class="muted" id="waitChecked"></p>
+    <div class="actions"><button type="button" id="waitBtn">지금 확인</button></div>
+  </div>
+</main>
+
+<!-- 시작 확인 -->
+<main id="scrGate" class="center" hidden>
+  <div class="card narrow">
+    <p class="eyebrow" id="gateWho"></p>
+    <h1>시험이 시작되었습니다</h1>
+    <p id="gateText"></p>
+    <p class="muted" id="gateTime"></p>
+    <div class="actions"><button type="button" id="gateBtn" class="primary">시험 시작</button></div>
+  </div>
+</main>
+
+<!-- 시험 -->
+<div id="scrExam" hidden>
+  <header class="bar">
+    <div class="bar-left">
+      <strong id="exTitle"></strong>
+      <span class="muted" id="exWho"></span>
+    </div>
+    <div class="bar-right">
+      <span class="pill" id="exProgress"></span>
+      <span class="pill" id="exSave" role="status"></span>
+      <span class="timer" id="exPartTimer" hidden></span>
+      <span class="timer" id="exTimer" role="timer"></span>
+    </div>
+  </header>
+  <div class="banner" id="exBanner" role="status" hidden></div>
+  <nav class="tabs" id="exTabs" aria-label="문항 이동"></nav>
+  <section class="question" id="exQuestion"></section>
+  <footer class="foot">
+    <button type="button" id="exPrev">이전 문항</button>
+    <button type="button" id="exNext">다음 문항</button>
+    <span class="spacer"></span>
+    <button type="button" id="exSubmit" class="primary">시험 종료(제출)</button>
+  </footer>
+</div>
+
+<!-- 종료 -->
+<main id="scrEnded" class="center" hidden>
+  <div class="card">
+    <p class="eyebrow" id="endWho"></p>
+    <h1 id="endTitle"></h1>
+    <p id="endBody"></p>
+    <p class="muted" id="endTime"></p>
+    <section class="external" id="endExternal" hidden>
+      <h2 id="extTitle"></h2>
+      <p class="pre" id="extPrompt"></p>
+      <table class="rubric" id="extRubric"></table>
+      <div class="actions left">
+        <button type="button" id="extOpen" class="primary" hidden>외부 실습 시작</button>
+        <a id="extSubmitLink" target="_blank" rel="noopener noreferrer" hidden>과제 제출 페이지 열기</a>
+      </div>
+      <p class="muted" id="extNote"></p>
+    </section>
+    <div class="actions">
+      <button type="button" id="endRecheck">상태 다시 확인</button>
+      <button type="button" id="endLogout">나가기 (이 PC에서 내 정보 지우기)</button>
+    </div>
+    <p class="muted" id="endRecheckNote">교수자가 응시를 다시 열어 주었거나 다음 단계를 승인했다면 "상태 다시 확인"을 누르세요.</p>
+  </div>
+</main>
+
+<!-- 화면 위에 뜨는 대화상자 -->
+<div class="overlay" id="modal" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2>
+    <p id="modalBody"></p>
+    <p class="error" id="modalError" hidden></p>
+    <div class="actions">
+      <button type="button" id="modalCancel"></button>
+      <button type="button" id="modalOk" class="primary"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 처리 중 가림막 -->
+<div class="overlay" id="busy" hidden>
+  <div class="dialog small" role="status">
+    <p class="spinner" aria-hidden="true"></p>
+    <p id="busyText"></p>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="js/api.js?v=1"></script>
+<script src="js/proctor.js?v=1"></script>
+<script src="js/saver.js?v=1"></script>
+<script src="js/render.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
