@@ -100,13 +100,17 @@
     <p class="muted" id="endTime"></p>
     <section class="external" id="endExternal" hidden>
       <h2 id="extTitle"></h2>
-      <p class="pre" id="extPrompt"></p>
-      <table class="rubric" id="extRubric"></table>
+      <div class="steps" id="extStepsBox" hidden>
+        <p class="steps-head">진행 순서</p>
+        <ol id="extSteps"></ol>
+      </div>
       <div class="actions left">
         <button type="button" id="extOpen" class="primary" hidden>외부 실습 시작</button>
-        <a id="extSubmitLink" target="_blank" rel="noopener noreferrer" hidden>과제 제출 페이지 열기</a>
+        <a id="extSubmitLink" class="btn" target="_blank" rel="noopener noreferrer" hidden>과제 제출 페이지 열기</a>
       </div>
-      <p class="muted" id="extNote"></p>
+      <p class="ext-note" id="extNote"></p>
+      <p class="pre" id="extPrompt"></p>
+      <table class="rubric" id="extRubric"></table>
     </section>
     <div class="actions">
       <button type="button" id="endRecheck">상태 다시 확인</button>
