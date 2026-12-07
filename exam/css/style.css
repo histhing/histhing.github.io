@@ -100,6 +100,12 @@ button:disabled { opacity: .5; cursor: default; }
 #scrEnded.done .card { border-top: 6px solid var(--ok); }
 #scrEnded.timeup .card { border-top: 6px solid var(--warn); }
 .external { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.steps { background: #f3f6fb; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 10px 0 4px; }
+.steps-head { font-weight: 700; margin: 0 0 6px; }
+.steps ol { margin: 0; padding-left: 22px; }
+.steps li { margin: 5px 0; line-height: 1.5; }
+a.btn { display: inline-block; text-decoration: none; }
+.ext-note { font-weight: 600; margin: 12px 0 16px; }
 .rubric { border-collapse: collapse; width: 100%; margin: 6px 0 14px; font-size: 15px; }
 .rubric td { border: 1px solid var(--line); padding: 5px 10px; }
 .rubric td:last-child { width: 80px; text-align: right; }

@@ -10,6 +10,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var SCREENS = ['scrLoading', 'scrMessage', 'scrLogin', 'scrWaiting', 'scrGate', 'scrExam', 'scrEnded'];
   var TERMINAL = ['SUBMITTED', 'PART_TIME_ENDED', 'FORCED', 'ADMIN_ENDED', 'TIME_ENDED'];
+  var EXT_NAME = 'E형';                    // 웹 시험 뒤에 이어지는 외부 실습을 학생에게 부르는 이름. 제출 전에는 실습 제목을 알 수 없어 고정된 이름을 쓴다
   var FINAL_SYNC_DELAY_MS = 11000;       // 마감 뒤 서버가 마지막 저장을 받아 주는 시간이 지난 다음에 결과를 묻는다
 
   var cfg = window.EXAM_CONFIG || {};
@@ -176,7 +177,7 @@
     else if (p.policy === 'log') rules.push('시험 중 화면을 벗어나면 기록됩니다.');
     if (p.policy !== 'off') rules.push('다른 탭이나 프로그램으로 전환, 창 최소화, 새로고침(F5), 전체화면 해제(Esc)가 모두 화면 이탈로 기록됩니다.');
     rules.push('답안은 자동으로 저장됩니다. 화면 위쪽에서 저장 상태를 확인할 수 있습니다.');
-    if (e.hasExternal) rules.push('웹 시험을 제출하면 다음 단계(외부 실습)의 안내가 열립니다.');
+    if (e.hasExternal) rules.push('이 시험은 2단계입니다. 1단계 웹 시험을 제출하면 2단계 ' + EXT_NAME + '(실습) 안내가 나옵니다. 웹 시험 제출이 시험의 끝이 아닙니다.');
     return rules;
   }
 
@@ -350,6 +351,7 @@
 
     $('exTitle').textContent = r.exam.title;
     $('exWho').textContent = r.studentId + ' ' + r.name;
+    $('exSubmit').textContent = r.exam.hasExternal ? '웹 시험 제출 → ' + EXT_NAME + '으로 이동' : '시험 종료(제출)';
     renderTabs();
     renderQuestion();
     show('scrExam');
@@ -572,10 +574,30 @@
     if (S.locked || S.timeUp) return;
     var t = totals();
     var blanks = t.total - t.filled;
+    var ext = !!(S.last && S.last.exam && S.last.exam.hasExternal);
+    var state = blanks ? '아직 작성하지 않은 답안란이 ' + blanks + '개 있습니다. ' : '모든 답안란을 작성했습니다. ';
+    function confirmSubmit() {
+      if (S.locked || S.timeUp) return;
+      if (ext) {
+        modal({
+          title: '웹 시험을 제출하고 ' + EXT_NAME + '으로 넘어갈까요?',
+          body: state + '제출하면 웹 시험 답안은 고칠 수 없습니다. 제출 뒤에 ' + EXT_NAME + '(실습) 안내가 나옵니다.',
+          ok: '제출하고 ' + EXT_NAME + '으로', cancel: '계속 작성', onOk: doSubmit
+        });
+      } else {
+        modal({
+          title: '시험을 종료하고 제출할까요?',
+          body: state + '제출한 뒤에는 답안을 고칠 수 없습니다.',
+          ok: '제출', cancel: '계속 작성', onOk: doSubmit
+        });
+      }
+    }
+    if (!blanks) return confirmSubmit();
+    // 빈칸이 남았을 때만 한 번 더 묻는다. 실수로 일찍 제출하는 일을 막는다.
     modal({
-      title: '시험을 종료하고 제출할까요?',
-      body: (blanks ? '아직 작성하지 않은 답안란이 ' + blanks + '개 있습니다. ' : '모든 답안란을 작성했습니다. ') + '제출한 뒤에는 답안을 고칠 수 없습니다.',
-      ok: '제출', cancel: '계속 작성', onOk: doSubmit
+      title: '아직 작성하지 않은 답안란이 ' + blanks + '개 있습니다',
+      body: '빈칸으로 제출한 답안란은 점수를 받지 못합니다. 그래도 제출 단계로 넘어갈까요?',
+      ok: '그래도 제출', cancel: '돌아가서 작성', onOk: confirmSubmit
     });
   });
 
@@ -643,13 +665,21 @@
     var text = END_TEXT[r.attemptStatus] || END_TEXT.TIME_ENDED;
     $('scrEnded').className = 'center ' + text[0];
     $('endWho').textContent = who(r);
-    $('endTitle').textContent = text[1];
+    var x = r.external, box = $('endExternal');
+    var nextUp = !!x && !x.afterDeadline && (r.attemptStatus === 'SUBMITTED' || r.attemptStatus === 'PART_TIME_ENDED');
     var body = text[2];
+    if (nextUp) {
+      // 외부 실습이 남았다. 시험이 다 끝난 것처럼 읽히지 않게 한다.
+      $('endTitle').textContent = (r.attemptStatus === 'SUBMITTED' ? '웹 시험 제출 완료. ' : '웹 시험 시간 종료. ') + '아직 ' + EXT_NAME + '이 남았습니다';
+      body = (r.attemptStatus === 'SUBMITTED' ? '웹 시험 답안이 정상적으로 제출되었습니다. ' : '제한 시간이 끝나 마지막으로 저장된 답안이 자동으로 제출되었습니다. ') +
+        '아래 순서대로 ' + EXT_NAME + '을 진행하세요. 이 시점 이후의 화면 전환은 기록하지 않습니다.';
+    } else {
+      $('endTitle').textContent = text[1];
+    }
     if (r.attemptStatus === 'FORCED' && r.exam.proctoring.policy === 'force') body = body.replace('두 번 벗어나', '벗어나');
     $('endBody').textContent = body;
     $('endTime').textContent = r.endedAt ? '종료 시각 ' + timeText(r.endedAt - S.offset) : '';
 
-    var x = r.external, box = $('endExternal');
     box.hidden = !x;
     if (x) {
       $('extTitle').textContent = x.title;
@@ -665,6 +695,20 @@
       $('extRubric').replaceChildren.apply($('extRubric'), rows);
       $('extRubric').hidden = !rows.length;
       var open = $('extOpen'), link = $('extSubmitLink');
+      var steps = [];
+      if (x.colabUrl && !x.afterDeadline) {
+        steps.push('아래 파란색 "시작" 버튼을 눌러 실습 자료(Colab)를 새 탭에서 엽니다.');
+        steps.push('Colab 메뉴에서 [파일 > Drive에 사본 저장]을 누릅니다. 원본은 고칠 수 없으니 반드시 사본에서 작성합니다.');
+        steps.push('사본에서 문제를 풉니다.');
+        if (x.submissionUrl) {
+          steps.push('다 풀었으면 Colab 메뉴에서 [파일 > 다운로드 > .ipynb 다운로드]를 눌러 파일을 내려받습니다.');
+          steps.push('이 화면으로 돌아와 "과제 제출 페이지 열기"를 누르고, 내려받은 파일을 올려 제출합니다.');
+        }
+      }
+      $('extSteps').replaceChildren.apply($('extSteps'), steps.map(function (t) {
+        var li = document.createElement('li'); li.textContent = t; return li;
+      }));
+      $('extStepsBox').hidden = !steps.length;
       open.hidden = !x.colabUrl;
       open.textContent = x.title + ' 시작 (새 탭에서 열기)';
       open.onclick = function () {
@@ -676,7 +720,7 @@
       if (x.submissionUrl) link.href = x.submissionUrl;
       $('extNote').textContent = x.afterDeadline
         ? '전체 시험 시간이 끝났습니다. 제출 페이지 주소만 볼 수 있으며, 제출 마감은 과제 페이지의 설정을 따릅니다.'
-        : '외부 실습은 새 탭에서 진행합니다. 이 창은 닫지 말고 그대로 두세요.';
+        : '이 창은 닫지 마세요. 실습은 새 탭에서 하고, 제출할 때 이 화면으로 돌아옵니다.';
     }
     show('scrEnded');
   }
