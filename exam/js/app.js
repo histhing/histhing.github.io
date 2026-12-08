@@ -213,7 +213,12 @@
     btn.disabled = true;
     err.hidden = true;
     busy('입장하는 중입니다…');
-    api.callUntil('enter', { examId: examId, studentId: studentId, name: name, code: code, clientId: clientId }, {
+    // 입장 요청이 서버에서는 성공했는데 응답을 못 받고 새로고침한 경우를 대비한다.
+    // 같은 학번으로 보낸 지난 입장 요청의 창 번호가 이 PC에 남아 있으면 그 번호로 다시 보낸다. 서버가 같은 요청의 재시도로 알아본다.
+    var pendingEnter = local.get('enter');
+    var enterClientId = pendingEnter && pendingEnter.studentId === studentId && pendingEnter.clientId ? pendingEnter.clientId : clientId;
+    local.set('enter', { studentId: studentId, clientId: enterClientId });
+    api.callUntil('enter', { examId: examId, studentId: studentId, name: name, code: code, clientId: enterClientId }, {
       tries: 6,
       onRetry: function (n) { busy('접속자가 많아 순서를 기다리는 중입니다… (' + n + '번째 재시도)'); }
     }).then(function (r) {
@@ -226,6 +231,7 @@
         return;
       }
       S.token = r.token;
+      local.del('enter');
       local.set('session', { token: r.token, attemptId: r.attemptId });
       $('inCode').value = '';
       syncNow({ claim: true });
