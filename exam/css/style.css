@@ -88,6 +88,13 @@ button:disabled { opacity: .5; cursor: default; }
 .field input[type=text], .field textarea { margin-top: 0; font-family: var(--mono); tab-size: 4; }
 .field textarea { min-height: 120px; resize: vertical; white-space: pre; overflow-x: auto; }
 .field.inline .f-label { padding-top: 0; }
+.choices { display: grid; gap: 6px; }
+.choice { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border: 1px solid var(--line, #c9d1dc); border-radius: 8px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--blank-line); background: var(--blank-bg); }
+.choice:has(input:disabled) { cursor: default; }
+.choice input { width: auto; margin: 0; flex: none; }
+.choice .c-no { flex: none; font-weight: 700; }
+.choice .c-text { font-family: var(--mono); white-space: pre-wrap; word-break: break-word; }
 .field.inline .f-where { color: var(--sub); }
 
 .foot { display: flex; gap: 10px; padding: 14px 20px 20px; align-items: center; }
