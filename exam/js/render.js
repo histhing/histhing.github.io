@@ -3,6 +3,7 @@
  *
  * - 코드의 [[1]], [[2]] 표식 자리에 한 줄 답안 입력창을 넣는다. 줄 번호와 들여쓰기는 그대로 둔다.
  * - 여러 줄 답안란과 표식이 없는 답안란은 코드 아래에 번호를 붙여 따로 둔다.
+ * - 객관식 답안란은 보기를 번호와 함께 늘어놓고 하나를 고르게 한다. 답안은 고른 보기의 번호다.
  * - 학생이 입력한 값은 항상 글자로만 넣는다(textContent, value). HTML로 해석하지 않는다.
  */
 var ExamRender = (function () {
@@ -67,6 +68,31 @@ var ExamRender = (function () {
     return input;
   }
 
+  /** 객관식 보기. 고른 보기의 번호("1", "2" ...)를 답안으로 넘긴다. */
+  function makeChoices(question, field, answers, handlers) {
+    var key = question.id + '.' + field.id;
+    var group = el('div', 'choices');
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', question.id + ' 답안란 ' + field.id + ': ' + field.label);
+    (field.choices || []).forEach(function (text, i) {
+      var value = String(i + 1);
+      var row = el('label', 'choice');
+      var radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'choice-' + key;
+      radio.value = value;
+      radio.checked = answers[key] === value;
+      radio.disabled = !!handlers.locked;
+      radio.dataset.key = key;
+      radio.addEventListener('change', function () { if (radio.checked) handlers.onInput(key, value); });
+      row.appendChild(radio);
+      row.appendChild(el('span', 'c-no', value + ')'));
+      row.appendChild(el('span', 'c-text', text));
+      group.appendChild(row);
+    });
+    return group;
+  }
+
   /**
    * handlers.onInput(key, value), handlers.locked
    */
@@ -117,6 +143,7 @@ var ExamRender = (function () {
       label.appendChild(el('small', '', f.points + '점'));
       row.appendChild(label);
       if (inlineDone[f.id]) row.appendChild(el('div', 'f-where', '코드의 (' + f.id + ') 칸에 입력합니다.'));
+      else if (f.input === 'choice') row.appendChild(makeChoices(q, f, answers, handlers));
       else row.appendChild(makeInput(q, f, answers, handlers, false));
       list.appendChild(row);
     });

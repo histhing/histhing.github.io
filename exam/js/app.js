@@ -10,7 +10,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var SCREENS = ['scrLoading', 'scrMessage', 'scrLogin', 'scrWaiting', 'scrGate', 'scrExam', 'scrEnded'];
   var TERMINAL = ['SUBMITTED', 'PART_TIME_ENDED', 'FORCED', 'ADMIN_ENDED', 'TIME_ENDED'];
-  var EXT_NAME = 'E형';                    // 웹 시험 뒤에 이어지는 외부 실습을 학생에게 부르는 이름. 제출 전에는 실습 제목을 알 수 없어 고정된 이름을 쓴다
+  var EXT_NAME = 'E형';                    // 웹 시험 뒤에 이어지는 외부 실습을 학생에게 부르는 이름. 시험 파일의 external.shortName이 있으면 서버가 보내 준 그 이름으로 바뀐다(useExternalName)
   var FINAL_SYNC_DELAY_MS = 11000;       // 마감 뒤 서버가 마지막 저장을 받아 주는 시간이 지난 다음에 결과를 묻는다
 
   var cfg = window.EXAM_CONFIG || {};
@@ -107,6 +107,25 @@
     var p = function (n) { return (n < 10 ? '0' : '') + n; };
     return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
   }
+  /** 서버가 시험 파일의 실습 이름을 보내 주면 그 이름을 쓴다. 예전 서버는 보내지 않으므로 기본 이름이 남는다. */
+  function useExternalName(exam) {
+    if (exam && typeof exam.externalName === 'string' && exam.externalName.replace(/\s/g, '') !== '') EXT_NAME = exam.externalName;
+  }
+  /** "E형(실습)"처럼 무엇인지 덧붙인 이름. 이름에 이미 실습이라는 말이 있으면 덧붙이지 않는다. */
+  function extLabel() { return EXT_NAME.indexOf('실습') === -1 ? EXT_NAME + '(실습)' : EXT_NAME; }
+  /** 이름 뒤에 붙는 조사를 받침에 맞춘다. kind: '으로' | '이' | '을' */
+  function josa(word, kind) {
+    var last = word.charAt(word.length - 1);
+    var code = last.charCodeAt(0);
+    var jong = -1;                                  // -1 받침 없음, 8 ㄹ 받침, 그 밖의 값은 다른 받침
+    if (code >= 0xAC00 && code <= 0xD7A3) jong = (code - 0xAC00) % 28 || -1;
+    else if (/[0-9]/.test(last)) jong = { 0: 21, 1: 8, 3: 16, 6: 1, 7: 8, 8: 8 }[last] || -1;   // 영, 일, 삼, 육, 칠, 팔
+    else if (/[lL]/.test(last)) jong = 8;
+    else if (/[mnMN]/.test(last)) jong = 16;
+    if (kind === '으로') return word + (jong === -1 || jong === 8 ? '로' : '으로');
+    if (kind === '이') return word + (jong === -1 ? '가' : '이');
+    return word + (jong === -1 ? '를' : '을');
+  }
   function who(r) { return r.exam.course + ' · ' + r.exam.section + ' · ' + r.studentId + ' ' + r.name; }
 
   var ERROR_TEXT = {
@@ -151,6 +170,7 @@
       }
       if (r.examState === 'CLOSED') return message('마감된 시험입니다', '이 시험은 이미 끝났습니다.');
       var e = r.exam;
+      useExternalName(e);
       document.title = e.title;
       $('loginCourse').textContent = e.course + ' · ' + e.semester + ' · ' + e.section;
       $('loginTitle').textContent = e.title;
@@ -177,7 +197,7 @@
     else if (p.policy === 'log') rules.push('시험 중 화면을 벗어나면 기록됩니다.');
     if (p.policy !== 'off') rules.push('다른 탭이나 프로그램으로 전환, 창 최소화, 새로고침(F5), 전체화면 해제(Esc)가 모두 화면 이탈로 기록됩니다.');
     rules.push('답안은 자동으로 저장됩니다. 화면 위쪽에서 저장 상태를 확인할 수 있습니다.');
-    if (e.hasExternal) rules.push('이 시험은 2단계입니다. 1단계 웹 시험을 제출하면 2단계 ' + EXT_NAME + '(실습) 안내가 나옵니다. 웹 시험 제출이 시험의 끝이 아닙니다.');
+    if (e.hasExternal) rules.push('이 시험은 2단계입니다. 1단계 웹 시험을 제출하면 2단계 ' + extLabel() + ' 안내가 나옵니다. 웹 시험 제출이 시험의 끝이 아닙니다.');
     return rules;
   }
 
@@ -331,6 +351,7 @@
   function beginExam(r) {
     hideBusy();
     S.inExam = true; S.timeUp = false; S.locked = false; S.ended = false;
+    useExternalName(r.exam);
     local.set('inExam', true);
     S.questions = r.questions;
     S.policy = r.exam.proctoring.policy;
@@ -351,7 +372,7 @@
 
     $('exTitle').textContent = r.exam.title;
     $('exWho').textContent = r.studentId + ' ' + r.name;
-    $('exSubmit').textContent = r.exam.hasExternal ? '웹 시험 제출 → ' + EXT_NAME + '으로 이동' : '시험 종료(제출)';
+    $('exSubmit').textContent = r.exam.hasExternal ? '웹 시험 제출 → ' + josa(EXT_NAME, '으로') + ' 이동' : '시험 종료(제출)';
     renderTabs();
     renderQuestion();
     show('scrExam');
@@ -580,9 +601,9 @@
       if (S.locked || S.timeUp) return;
       if (ext) {
         modal({
-          title: '웹 시험을 제출하고 ' + EXT_NAME + '으로 넘어갈까요?',
-          body: state + '제출하면 웹 시험 답안은 고칠 수 없습니다. 제출 뒤에 ' + EXT_NAME + '(실습) 안내가 나옵니다.',
-          ok: '제출하고 ' + EXT_NAME + '으로', cancel: '계속 작성', onOk: doSubmit
+          title: '웹 시험을 제출하고 ' + josa(EXT_NAME, '으로') + ' 넘어갈까요?',
+          body: state + '제출하면 웹 시험 답안은 고칠 수 없습니다. 제출 뒤에 ' + extLabel() + ' 안내가 나옵니다.',
+          ok: '제출하고 ' + josa(EXT_NAME, '으로'), cancel: '계속 작성', onOk: doSubmit
         });
       } else {
         modal({
@@ -658,6 +679,7 @@
   function showEnded(r) {
     stopExamActivity(true);
     S.ended = true;
+    useExternalName(r.exam);
     local.del('inExam'); local.del('episode'); local.del('ackCount'); local.del('current');
     local.del('draft');                          // 확정된 뒤에는 답안을 이 PC에 남기지 않는다
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
@@ -670,9 +692,9 @@
     var body = text[2];
     if (nextUp) {
       // 외부 실습이 남았다. 시험이 다 끝난 것처럼 읽히지 않게 한다.
-      $('endTitle').textContent = (r.attemptStatus === 'SUBMITTED' ? '웹 시험 제출 완료. ' : '웹 시험 시간 종료. ') + '아직 ' + EXT_NAME + '이 남았습니다';
+      $('endTitle').textContent = (r.attemptStatus === 'SUBMITTED' ? '웹 시험 제출 완료. ' : '웹 시험 시간 종료. ') + '아직 ' + josa(EXT_NAME, '이') + ' 남았습니다';
       body = (r.attemptStatus === 'SUBMITTED' ? '웹 시험 답안이 정상적으로 제출되었습니다. ' : '제한 시간이 끝나 마지막으로 저장된 답안이 자동으로 제출되었습니다. ') +
-        '아래 순서대로 ' + EXT_NAME + '을 진행하세요. 이 시점 이후의 화면 전환은 기록하지 않습니다.';
+        '아래 순서대로 ' + josa(EXT_NAME, '을') + ' 진행하세요. 이 시점 이후의 화면 전환은 기록하지 않습니다.';
     } else {
       $('endTitle').textContent = text[1];
     }
