@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>코딩시험</title>
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 
@@ -34,6 +34,11 @@
     <h1 id="loginTitle"></h1>
     <ul class="facts" id="loginFacts"></ul>
     <div class="notice" id="loginRules"></div>
+    <fieldset class="variants" id="loginVariants" hidden>
+      <legend>시험 유형</legend>
+      <div class="variant-options" id="variantOptions"></div>
+      <p class="muted">교수자가 안내한 유형을 고르세요. 입장한 뒤에는 유형을 바꿀 수 없습니다.</p>
+    </fieldset>
     <div class="grid2">
       <label>학번<input type="text" id="inStudentId" inputmode="latin" maxlength="20" autocomplete="off" spellcheck="false" required></label>
       <label>이름<input type="text" id="inName" maxlength="40" autocomplete="off" spellcheck="false" required></label>
@@ -70,6 +75,7 @@
 <div id="scrExam" hidden>
   <header class="bar">
     <div class="bar-left">
+      <span class="pill variant" id="exVariant" hidden></span>
       <strong id="exTitle"></strong>
       <span class="muted" id="exWho"></span>
     </div>
@@ -142,10 +148,10 @@
 </div>
 
 <script src="config.js"></script>
-<script src="js/api.js?v=1"></script>
-<script src="js/proctor.js?v=1"></script>
-<script src="js/saver.js?v=1"></script>
-<script src="js/render.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+<script src="js/api.js?v=2"></script>
+<script src="js/proctor.js?v=2"></script>
+<script src="js/saver.js?v=2"></script>
+<script src="js/render.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>
