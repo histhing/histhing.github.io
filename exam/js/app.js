@@ -24,6 +24,7 @@
     variants: null, variant: null,          // A형·B형으로 나눈 시험: 고를 수 있는 유형 목록과 학생이 고른 유형
     inExam: false, locked: false, timeUp: false, ended: false,
     questions: null, current: 0, saver: null, proctor: null,
+    images: null, imagesLoading: false, imageTries: 0,      // 시트에 보관된 그림 (소문자 파일 이름 → data 주소)
     violationCount: 0, policy: 'off',
     episodeAcked: true, episodeResult: null, lockedForEpisode: false,
     submitRequestId: null, warned: {},
@@ -322,6 +323,8 @@
   function syncNow(extra) {
     clearTimeout(S.pollTimer);
     var data = { token: S.token, clientId: clientId };
+    // 그림은 시험 화면을 열 때 한 번만 받는다. 응시 중의 주기적인 확인에는 달라고 하지 않는다.
+    if (!S.inExam) data.images = true;
     for (var k in extra || {}) data[k] = extra[k];
     return api.callUntil('sync', data, { tries: 5 }).then(applySync);
   }
@@ -349,6 +352,7 @@
       return message('서버에 연결하지 못했습니다', errorText(r), '다시 시도', function () { show('scrLoading'); syncNow({ claim: true }); });
     }
 
+    if (r.images) { takeImages(r.images); delete r.images; }      // 응답을 S.last로 들고 있으므로 그림 묶음은 떼어 둔다
     S.last = r;
     S.offset = r.serverNow - (r.sentAt + r.receivedAt) / 2;
     document.title = r.exam.title;
@@ -419,6 +423,33 @@
     return Promise.race([asked, gaveUp]);
   }
 
+  /* ---------- 문항의 그림 ---------- */
+  function takeImages(map) {
+    var index = S.images || {};
+    for (var name in map) if (typeof map[name] === 'string') index[name.toLowerCase()] = map[name];
+    S.images = index;
+  }
+  function imageOf(name) { return S.images && S.images[String(name).toLowerCase()] || ''; }
+  /** 문항이 쓰는 그림(파일 이름으로 적힌 것) 가운데 아직 받지 못한 것이 있는가 */
+  function imagesMissing() {
+    return (S.questions || []).some(function (q) {
+      return (q.images || []).some(function (im) { return !/^(data:|https:\/\/)/i.test(im.src) && !imageOf(im.src); });
+    });
+  }
+  /** 받지 못한 그림을 다시 달라고 한다. 통신이 잠깐 끊겼거나 예전 응답으로 시험 화면이 열린 경우에 쓴다. */
+  function loadImages() {
+    if (S.imagesLoading || !S.inExam || !imagesMissing() || S.imageTries >= 6) return;
+    S.imagesLoading = true;
+    S.imageTries += 1;
+    api.callUntil('sync', { token: S.token, clientId: clientId, images: true }, { tries: 4 }).then(function (r) {
+      S.imagesLoading = false;
+      if (r.ok || !api.isTransient(r)) applySync(r);
+      if (!S.inExam) return;
+      renderQuestion();
+      if (imagesMissing()) setTimeout(loadImages, 5000 + Math.random() * 5000);
+    });
+  }
+
   /* ---------- 시험 진행 ---------- */
   function beginExam(r) {
     hideBusy();
@@ -447,6 +478,8 @@
     $('exVariant').textContent = r.exam.variantLabel || '';
     $('exWho').textContent = r.studentId + ' ' + r.name;
     $('exSubmit').textContent = r.exam.hasExternal ? '웹 시험 제출 → ' + josa(EXT_NAME, '으로') + ' 이동' : '시험 종료(제출)';
+    S.imageTries = 0;
+    loadImages();
     renderTabs();
     renderQuestion();
     show('scrExam');
@@ -525,7 +558,7 @@
   }
   function renderQuestion() {
     $('exQuestion').replaceChildren(ExamRender.question(S.questions[S.current], S.saver.answers(), {
-      locked: S.locked,
+      locked: S.locked, imageSrc: imageOf, imagesPending: S.imagesLoading,
       onInput: function (key, value) { S.saver.set(key, value); renderTabs(); }
     }));
   }
