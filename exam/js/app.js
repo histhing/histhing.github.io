@@ -21,6 +21,7 @@
 
   var S = {
     token: null, last: null, offset: 0,
+    variants: null, variant: null,          // A형·B형으로 나눈 시험: 고를 수 있는 유형 목록과 학생이 고른 유형
     inExam: false, locked: false, timeUp: false, ended: false,
     questions: null, current: 0, saver: null, proctor: null,
     violationCount: 0, policy: 'off',
@@ -126,7 +127,7 @@
     if (kind === '이') return word + (jong === -1 ? '가' : '이');
     return word + (jong === -1 ? '를' : '을');
   }
-  function who(r) { return r.exam.course + ' · ' + r.exam.section + ' · ' + r.studentId + ' ' + r.name; }
+  function who(r) { return r.exam.course + ' · ' + r.exam.section + (r.exam.variantLabel ? ' · ' + r.exam.variantLabel : '') + ' · ' + r.studentId + ' ' + r.name; }
 
   var ERROR_TEXT = {
     BAD_CODE: '인증코드가 올바르지 않습니다.',
@@ -143,7 +144,13 @@
     SERVER_ERROR: '서버에서 오류가 났습니다. 잠시 뒤 다시 시도하세요.',
     INVALID_REQUEST: '입력한 내용을 다시 확인하세요.'
   };
-  function errorText(r) { return ERROR_TEXT[r.error] || '요청을 처리하지 못했습니다. (' + r.error + ')'; }
+  function errorText(r) {
+    if (r.error === 'OTHER_VARIANT') {
+      var label = typeof r.variantLabel === 'string' && r.variantLabel ? r.variantLabel : '다른 유형';
+      return '이 학번은 이미 ' + josa(label, '으로') + ' 입장했습니다. 유형은 바꿀 수 없으니 ' + josa(label, '을') + ' 고르세요. 잘못 고른 것이라면 교수자에게 알리세요.';
+    }
+    return ERROR_TEXT[r.error] || '요청을 처리하지 못했습니다. (' + r.error + ')';
+  }
 
   /* ---------- 시작 ---------- */
   function boot() {
@@ -169,24 +176,67 @@
         return message(r.error === 'EXAM_NOT_FOUND' ? '시험을 찾을 수 없습니다' : '시험 정보를 불러오지 못했습니다', errorText(r), '다시 시도', function () { loadInfo(); });
       }
       if (r.examState === 'CLOSED') return message('마감된 시험입니다', '이 시험은 이미 끝났습니다.');
-      var e = r.exam;
-      useExternalName(e);
-      document.title = e.title;
-      $('loginCourse').textContent = e.course + ' · ' + e.semester + ' · ' + e.section;
-      $('loginTitle').textContent = e.title;
-      var facts = ['시험 시간 ' + e.durationMinutes + '분', '만점 ' + e.totalPoints + '점'];
-      if (e.partLimitMinutes) facts.push('웹 시험 제한 ' + e.partLimitMinutes + '분');
-      $('loginFacts').replaceChildren.apply($('loginFacts'), facts.map(function (t) {
-        var li = document.createElement('li'); li.textContent = t; return li;
-      }));
-      $('loginRules').replaceChildren.apply($('loginRules'), rulesFor(e).map(function (t) {
-        var p = document.createElement('p'); p.textContent = t; return p;
-      }));
+      // A형·B형으로 나눈 시험이면 입장할 수 있는 유형을 고르게 한다. 유형이 하나뿐이어도 무엇으로 들어가는지 보여 준다.
+      S.variants = Array.isArray(r.variants) ? r.variants.filter(function (v) { return v.examState !== 'CLOSED'; }) : null;
+      S.variant = S.variants && S.variants.length === 1 ? S.variants[0] : null;
+      showLoginInfo(S.variant ? S.variant.exam : r.exam, S.variants && !S.variant ? commonTitle(S.variants) : '');
+      drawVariants();
       $('loginError').hidden = !note;
       $('loginError').textContent = note || '';
       show('scrLogin');
       $('inStudentId').focus();
     });
+  }
+
+  /** 입장 화면의 시험 안내. 유형을 고르면 그 유형의 시간과 만점으로 바뀐다. */
+  function showLoginInfo(e, titleOverride) {
+    useExternalName(e);
+    var title = titleOverride || e.title;
+    document.title = title;
+    $('loginCourse').textContent = e.course + ' · ' + e.semester + ' · ' + e.section;
+    $('loginTitle').textContent = title;
+    var facts = ['시험 시간 ' + e.durationMinutes + '분', '만점 ' + e.totalPoints + '점'];
+    if (e.partLimitMinutes) facts.push('웹 시험 제한 ' + e.partLimitMinutes + '분');
+    $('loginFacts').replaceChildren.apply($('loginFacts'), facts.map(function (t) {
+      var li = document.createElement('li'); li.textContent = t; return li;
+    }));
+    $('loginRules').replaceChildren.apply($('loginRules'), rulesFor(e).map(function (t) {
+      var p = document.createElement('p'); p.textContent = t; return p;
+    }));
+  }
+  /** 유형을 고르기 전에 보여 줄 제목. 유형별 제목의 앞부분이 같으면 그 부분을, 아니면 과목 이름을 쓴다. */
+  function commonTitle(list) {
+    var first = list[0].exam.title, n = first.length;
+    list.forEach(function (v) {
+      var t = v.exam.title, k = 0;
+      while (k < n && k < t.length && t.charAt(k) === first.charAt(k)) k++;
+      n = k;
+    });
+    var head = first.slice(0, n);
+    head = head.replace(/[\s\-_·(\[（]+$/, '');      // "기말고사 (A형)"과 "기말고사 (B형)"이면 "기말고사"만 남긴다
+    return head || list[0].exam.course;
+  }
+  function drawVariants() {
+    var box = $('loginVariants'), options = $('variantOptions');
+    box.hidden = !S.variants;
+    if (!S.variants) return;
+    options.replaceChildren.apply(options, S.variants.map(function (v) {
+      var input = document.createElement('input');
+      input.type = 'radio'; input.name = 'variant'; input.value = v.examId;
+      input.checked = !!S.variant && S.variant.examId === v.examId;
+      var label = document.createElement('label');
+      label.className = input.checked ? 'on' : '';
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(v.label));
+      input.addEventListener('change', function () {
+        if (!input.checked) return;
+        S.variant = v;
+        Array.prototype.forEach.call(options.children, function (el) { el.className = el === label ? 'on' : ''; });
+        showLoginInfo(v.exam);
+        $('loginError').hidden = true;
+      });
+      return label;
+    }));
   }
 
   function rulesFor(e) {
@@ -210,6 +260,22 @@
       err.hidden = false;
       return;
     }
+    if (S.variants && !S.variant) {
+      err.textContent = '시험 유형을 고르세요. 교수자가 안내한 유형을 골라야 합니다.';
+      err.hidden = false;
+      return;
+    }
+    if (S.variants && !S.variantConfirmed) {
+      // 유형은 입장한 뒤 바꿀 수 없으므로 한 번 더 묻는다.
+      return modal({
+        title: josa(S.variant.label, '으로') + ' 입장합니다',
+        body: '입장한 뒤에는 시험 유형을 바꿀 수 없습니다. 교수자가 안내한 유형이 ' + S.variant.label + ' 맞습니까?',
+        ok: S.variant.label + ' 입장', cancel: '다시 고르기',
+        onOk: function () { S.variantConfirmed = true; $('loginBtn').click(); }
+      });
+    }
+    S.variantConfirmed = false;
+    var enterExamId = S.variant ? S.variant.examId : examId;
     btn.disabled = true;
     err.hidden = true;
     busy('입장하는 중입니다…');
@@ -218,7 +284,7 @@
     var pendingEnter = local.get('enter');
     var enterClientId = pendingEnter && pendingEnter.studentId === studentId && pendingEnter.clientId ? pendingEnter.clientId : clientId;
     local.set('enter', { studentId: studentId, clientId: enterClientId });
-    api.callUntil('enter', { examId: examId, studentId: studentId, name: name, code: code, clientId: enterClientId }, {
+    api.callUntil('enter', { examId: enterExamId, studentId: studentId, name: name, code: code, clientId: enterClientId }, {
       tries: 6,
       onRetry: function (n) { busy('접속자가 많아 순서를 기다리는 중입니다… (' + n + '번째 재시도)'); }
     }).then(function (r) {
@@ -377,6 +443,8 @@
     S.saver.load(r.draft, (local.get('session') || {}).attemptId || '');
 
     $('exTitle').textContent = r.exam.title;
+    $('exVariant').hidden = !r.exam.variantLabel;
+    $('exVariant').textContent = r.exam.variantLabel || '';
     $('exWho').textContent = r.studentId + ' ' + r.name;
     $('exSubmit').textContent = r.exam.hasExternal ? '웹 시험 제출 → ' + josa(EXT_NAME, '으로') + ' 이동' : '시험 종료(제출)';
     renderTabs();
