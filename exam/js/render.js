@@ -4,6 +4,7 @@
  * - 코드의 [[1]], [[2]] 표식 자리에 한 줄 답안 입력창을 넣는다. 줄 번호와 들여쓰기는 그대로 둔다.
  * - 여러 줄 답안란과 표식이 없는 답안란은 코드 아래에 번호를 붙여 따로 둔다.
  * - 객관식 답안란은 보기를 번호와 함께 늘어놓고 하나를 고르게 한다. 답안은 고른 보기의 번호다.
+ * - 문항의 그림(images)은 문제 설명과 제공 코드 사이에 차례로 놓는다. 그림을 누르면 화면 너비에 맞춰 크게 보인다.
  * - 학생이 입력한 값은 항상 글자로만 넣는다(textContent, value). HTML로 해석하지 않는다.
  */
 var ExamRender = (function () {
@@ -93,8 +94,55 @@ var ExamRender = (function () {
     return group;
   }
 
+  /** 그림의 실제 주소. 파일 이름으로 적힌 그림은 handlers.imageSrc(이름)이 알려 준다. 없으면 빈 문자열. */
+  function imageSource(src, handlers) {
+    if (typeof src !== 'string' || src === '') return '';
+    if (/^data:image\/(png|jpeg|gif|webp);base64,/.test(src) || /^https:\/\//i.test(src)) return src;
+    var found = handlers.imageSrc ? handlers.imageSrc(src) : '';
+    return typeof found === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(found) ? found : '';
+  }
+
+  /** 문항의 그림 묶음. 그림을 받지 못했으면 그 자리에 안내를 보여 학생이 알아차리게 한다. */
+  function makeImages(q, handlers) {
+    var box = el('div', 'q-images');
+    q.images.forEach(function (im, i) {
+      var fig = el('figure', 'q-image');
+      var label = (typeof im.alt === 'string' && im.alt) || (typeof im.caption === 'string' && im.caption) || '그림 ' + (i + 1);
+      var src = imageSource(im.src, handlers);
+      function missing(text) {
+        var note = el('div', 'q-image-missing', '[그림 ' + (i + 1) + '] ' + text);
+        note.setAttribute('role', 'img');
+        note.setAttribute('aria-label', label);
+        return note;
+      }
+      if (src) {
+        var img = document.createElement('img');
+        img.alt = label;
+        img.draggable = false;
+        img.title = '누르면 크게 보입니다';
+        if (typeof im.width === 'number' && im.width > 0) img.style.width = im.width + 'px';
+        img.addEventListener('error', function () { if (img.parentNode === fig) fig.replaceChild(missing('그림을 불러오지 못했습니다. 감독자에게 알려 주세요.'), img); });
+        img.addEventListener('click', function () {
+          var on = fig.className.indexOf(' zoom') === -1;
+          fig.className = 'q-image' + (on ? ' zoom' : '');
+          img.title = on ? '누르면 원래 크기로 돌아갑니다' : '누르면 크게 보입니다';
+        });
+        img.src = src;
+        fig.appendChild(img);
+      } else {
+        fig.appendChild(missing(handlers.imagesPending ? '그림을 불러오는 중입니다…' : (handlers.imageMissingText || '그림을 불러오지 못했습니다. 감독자에게 알려 주세요.')));
+      }
+      if (typeof im.caption === 'string' && im.caption !== '') fig.appendChild(el('figcaption', '', im.caption));
+      box.appendChild(fig);
+    });
+    return box;
+  }
+
   /**
    * handlers.onInput(key, value), handlers.locked
+   * handlers.imageSrc(name)   파일 이름으로 적힌 그림의 data 주소 (선택)
+   * handlers.imagesPending    그림을 아직 받는 중이면 true (선택)
+   * handlers.imageMissingText 그림이 없을 때 보일 글 (선택. 관리 창의 미리보기가 쓴다)
    */
   function question(q, answers, handlers) {
     var root = el('div');
@@ -103,6 +151,7 @@ var ExamRender = (function () {
     head.appendChild(el('span', 'q-points', q.points + '점'));
     root.appendChild(head);
     root.appendChild(el('p', 'q-prompt', q.prompt));
+    if (Array.isArray(q.images) && q.images.length) root.appendChild(makeImages(q, handlers));
 
     var fieldById = {};
     q.fields.forEach(function (f) { fieldById[f.id] = f; });
